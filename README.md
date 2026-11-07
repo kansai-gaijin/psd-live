@@ -58,8 +58,8 @@ The text after the **last underscore** of a layer or group name decides which ma
 
 **What counts:**
 - **Layers without a suffix are ignored.** Reference images, notes and generative-fill layers with long auto names stay out of your maps until you rename them or move them into a suffixed group.
-- **Groups pass their suffix down.** Every layer inside a group named `Skin_A` counts as albedo unless it has a suffix of its own, and the innermost suffixed group wins.
-- **Unknown suffixes keep their full name.** `Blood_Mask` and `Dirt_Mask` are two separate pins. Spaces become underscores, so a group named `Dirt Splat_Mask` gives the pin `Dirt_Splat_Mask`. Two groups with exactly the same name merge into one map.
+- **Groups pass their suffix down.** Every layer and sub-group inside a group named `Skin_A` counts as albedo. Only a **known** suffix inside it (`_N`, `_R`...) sends a layer to another map; the innermost known suffix wins. Any other underscore is just part of the name, so placed images like `decal_drips` or `Smear copy_2` stay in their group, and a group can hold as many of them as you like.
+- **Unknown suffixes keep their full name** when the group or layer isn't inside a suffixed group. `Blood_Mask` and `Dirt_Mask` are two separate pins. Spaces become underscores, so a group named `Dirt Splat_Mask` gives the pin `Dirt_Splat_Mask`. Two groups with exactly the same name merge into one map.
 - **A layer's eye decides whether it counts.** Hidden layers are left out of the map.
 - **A group's eye and opacity only change the Photoshop view.** Hide the Normal group to look at your albedo and the normal map still reaches Blender.
 - **Layer masks are applied.** A mask on a layer cuts that layer. A mask on a group cuts every layer inside it, the one group setting that changes content and not just the view. A disabled mask (Shift+click its thumbnail) is ignored, and mask density is respected.

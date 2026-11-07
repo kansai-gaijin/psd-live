@@ -12,7 +12,7 @@
 # - The node is a custom group node: its private node tree holds one Image Texture per map, so it
 #   renders in EEVEE and Cycles like any group. Each PSD consumer (node or a standalone link made from
 #   the Image Editor) is a node tree tagged with the custom property "psd_live_path".
-import os, re, sys, time, queue, threading, traceback, subprocess
+import os, re, sys, json, time, queue, threading, traceback, subprocess
 import bpy
 from bpy.app.handlers import persistent
 from bpy.props import StringProperty, BoolProperty, EnumProperty
@@ -210,8 +210,10 @@ def sync_tree(tree, entries, imgs):
         want += [(e["socket"], "NodeSocketColor"), (e["socket"] + " Alpha", "NodeSocketFloat")]
     types = dict(want)
     iface = tree.interface
+    users = _users(tree)
     for item in _outputs(tree):
         if types.get(item.name) != item.socket_type:
+            _remember_links(users, item.name)
             iface.remove(item)
     have = {i.name: i for i in _outputs(tree)}
     for name, typ in want:
@@ -220,6 +222,7 @@ def sync_tree(tree, entries, imgs):
     for pos, (name, _t) in enumerate(want):
         if _outputs(tree).index(have[name]) != pos:
             iface.move(have[name], pos)
+    _restore_links(users)
     sig = repr([(e["key"], e["socket"]) for e in entries])
     if tree.get("psd_live_struct") == sig and len(tree.nodes) > 2:
         for n in tree.nodes:                     # same layout: just make sure images are assigned
@@ -228,6 +231,40 @@ def sync_tree(tree, entries, imgs):
         return
     build_nodes(tree, entries, imgs)
     tree["psd_live_struct"] = sig
+
+
+def _users(tree):
+    """(node tree, PSD node) pairs that use this private tree, in materials and node groups."""
+    owners = [m.node_tree for m in bpy.data.materials if m.node_tree] + list(bpy.data.node_groups)
+    return [(nt, n) for nt in owners for n in nt.nodes
+            if n.bl_idname == "ShaderNodePSDLive" and getattr(n, "node_tree", None) == tree]
+
+
+def _remember_links(users, name):
+    """A pin is about to vanish (its map is gone, maybe only for one save): keep its links on the node so
+    they come back with the pin instead of being lost."""
+    for nt, n in users:
+        out = n.outputs.get(name)
+        if out is None or not out.is_linked:
+            continue
+        lost = json.loads(n.get("psd_live_lost", "{}"))
+        lost[name] = [[l.to_node.name, l.to_socket.identifier] for l in out.links]
+        n["psd_live_lost"] = json.dumps(lost)
+
+
+def _restore_links(users):
+    for nt, n in users:
+        lost = json.loads(n.get("psd_live_lost", "{}"))
+        for name in [k for k in lost if k in n.outputs]:
+            for node_name, ident in lost.pop(name):
+                to = nt.nodes.get(node_name)
+                sock = next((s for s in to.inputs if s.identifier == ident), None) if to else None
+                if sock is not None and not sock.is_linked:
+                    nt.links.new(n.outputs[name], sock)
+        if lost:
+            n["psd_live_lost"] = json.dumps(lost)
+        elif "psd_live_lost" in n:
+            del n["psd_live_lost"]
 
 
 def build_nodes(tree, entries, imgs):

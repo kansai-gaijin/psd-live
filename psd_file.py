@@ -55,12 +55,16 @@ def file_sig(path):
     return "%d:%d" % (st.st_mtime_ns, st.st_size)
 
 
-def map_of(name):
-    """Map name for a layer/group name, or None without a suffix."""
+def map_of(name, inside=False):
+    """Map name for a layer/group name, or None without a suffix. Inside a suffixed group only known
+    suffixes count: 'decal_drips' or 'Blood copy_2' stays in its group's map instead of starting its own."""
     m = SUFFIX.search(name)
     if not m:
         return None
-    return MAPS.get(m.group(1).upper()) or re.sub(r"\s+", "_", name.strip())
+    known = MAPS.get(m.group(1).upper())
+    if known or inside:
+        return known
+    return re.sub(r"\s+", "_", name.strip())
 
 
 def read_structure(path):
@@ -177,12 +181,13 @@ def plan(info):
     recs = info["layers"]
     for k in range(len(recs) - 1, -1, -1):              # top to bottom, to know the enclosing groups
         r = recs[k]
+        outer = next((g[0] for g in reversed(stack) if g[0]), None)
         if r["kind"] in (FOLDER_OPEN, FOLDER_CLOSED):
-            stack.append((map_of(r["name"]), mask_specs(r))); continue
+            stack.append((map_of(r["name"], outer is not None), mask_specs(r))); continue
         if r["kind"] == GROUP_END:
             if stack: stack.pop()
             continue
-        m = map_of(r["name"]) or next((g[0] for g in reversed(stack) if g[0]), None)
+        m = map_of(r["name"], outer is not None) or outer
         if m is None:
             continue
         if m not in seen:
