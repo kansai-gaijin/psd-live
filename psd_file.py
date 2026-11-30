@@ -277,9 +277,29 @@ def read_mask(ctx, spec):
     return canvas
 
 
+def subimage_map(info, inp):
+    """Layer record (index + 1) -> OpenImageIO subimage. Older OpenImageIO gave every record a subimage
+    (group markers too); 3.x (Blender 5.3) gives one only to layers with pixels, in the same order, so
+    a record's subimage is no longer its index + 1. Records without one map to None (empty)."""
+    recs = info["layers"]
+    n = 0
+    while inp.seek_subimage(n, 0):
+        n += 1
+    if n - 1 == len(recs):
+        return {k + 1: k + 1 for k in range(len(recs))}
+    pix = [k for k, r in enumerate(recs)
+           if r["kind"] == LAYER and r["rect"][2] > r["rect"][0] and r["rect"][3] > r["rect"][1]]
+    if n - 1 == len(pix):
+        return {k + 1: i + 1 for i, k in enumerate(pix)}
+    raise RuntimeError("layer count mismatch (file still being written?)")
+
+
 def _layer(ctx, sub, masks=()):
     """Layer subimage placed on the canvas as float32 RGBA 0-1, masks applied (None if empty)."""
     inp, W, H, full = ctx["inp"], ctx["W"], ctx["H"], ctx["full"]
+    sub = ctx["subs"].get(sub)
+    if sub is None:                                         # no pixels: OpenImageIO 3 leaves it out
+        return None
     if not inp.seek_subimage(sub, 0):
         raise RuntimeError("layer count mismatch (file still being written?)")
     spec = inp.spec()
@@ -427,6 +447,11 @@ def export(path, cache_dir, prev_hashes):
     fh = open(path, "rb")                                 # for the mask channels
     ctx = {"inp": inp, "fh": fh, "W": W, "H": H, "depth": depth, "version": info["version"],
            "read_t": read_t, "full": full, "np_t": np_t}
+    try:
+        ctx["subs"] = subimage_map(info, inp)
+    except Exception:
+        inp.close(); fh.close()
+        raise
     entries, hashes, files = [], {}, set()
     try:
         for m in order:
